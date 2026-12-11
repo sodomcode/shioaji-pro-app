@@ -10,6 +10,7 @@ import {
     CandlestickSeries,
     ColorType,
     createChart,
+    CrosshairMode,
     HistogramSeries,
     LineSeries,
     LineStyle,
@@ -836,6 +837,8 @@ export function CandleChart({
                 horzLines: { color: c.grid },
             },
             crosshair: {
+                // Normal：十字線跟隨滑鼠位置，不吸附 K 棒收盤價（預設 Magnet 會吸附）
+                mode: CrosshairMode.Normal,
                 vertLine: {
                     color: c.crosshair,
                     labelBackgroundColor: c.labelBg,
@@ -1031,6 +1034,7 @@ export function CandleChart({
                 horzLines: { color: colors.grid },
             },
             crosshair: {
+                mode: CrosshairMode.Normal,
                 vertLine: {
                     color: colors.crosshair,
                     labelBackgroundColor: colors.labelBg,
