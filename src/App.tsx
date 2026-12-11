@@ -84,6 +84,7 @@ import {
     useContract,
 } from './lib/contracts-cache';
 import { subscribeCustoms } from './lib/custom-indicators';
+import { loadLastSelected, saveLastSelected } from './lib/last-selected';
 import { agentModule, backtestModule } from './lib/features';
 import { registerIndicatorCommandHost } from './lib/indicator-command';
 import { IndicatorInstanceContext } from './lib/indicator-instance-context';
@@ -1063,7 +1064,9 @@ function MainApp() {
         reloading: watchlistReloading,
         holdReload,
     } = useWatchlist();
-    const [selected, setSelected] = useState<ContractInfo | null>(null);
+    // 上次選取的商品（localStorage）同步還原：自選清單同步失敗時也不必
+    // 每次 Ctrl+K 重新導入；欄位可能跨日過期，下面的 effect 會刷新
+    const [selected, setSelected] = useState<ContractInfo | null>(loadLastSelected);
     const [agentHarnessEnabled, setAgentHarnessEnabledState] = useState(
         isAgentHarnessEnabled,
     );
@@ -1085,6 +1088,15 @@ function MainApp() {
     }, []);
     const selectedRef = useRef(selected);
     selectedRef.current = selected;
+    // 記住選取的商品供下次啟動還原；啟動時刷新還原的商品資訊
+    // （ensureContract 會 prime contract cache，cachedSelected effect
+    // 再把 selected 換成最新物件）
+    useEffect(() => { saveLastSelected(selected); }, [selected]);
+    useEffect(() => {
+        const restored = loadLastSelected();
+        if (restored) ensureContract(contractLinkKey(restored)).catch(() => undefined);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
     const workspaceRef = useRef(workspace);
     workspaceRef.current = workspace;
     const profilesRef = useRef(profiles);
