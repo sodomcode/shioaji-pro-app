@@ -4,7 +4,7 @@
 
 ## Phase 1：期貨下單券商抽象化（國票微台）
 
-- 新增 `src/lib/broker/settings.ts`：期貨下單券商設定（預設永豐）、能力宣告。
+- 新增 `src/lib/broker/settings.ts`：期貨下單券商設定（預設國票，2026-12-12 使用者指定；允許正式環境仍預設關閉）、能力宣告。
 - 新增 `src/lib/broker/waterland.ts`：國票 Adapter，接本機 ibforder
   （預設 http://localhost:5007），只支援微台 TMF；市價改 IOC 限價 ± N 點
   （預設 27，設定可改）；不支援改價／改量／持倉／保證金查詢；
@@ -21,6 +21,6 @@
   隱藏改價／改量編輯器。
 - 修改 `src/components/settings-dialog.tsx`：帳號分頁掛入券商設定。
 
-報價維持永豐、證券下單不動、預設券商永豐且行為與上游一致。
+報價維持永豐、證券下單不動；期貨預設券商國票（測試環境在 setup 預寫永豐，上游測試以永豐下單為前提）。
 Phase 2/3 計畫（個股期、持倉查詢、改價減量、SSE 回報、CORS 修正）
 見使用者計畫草案，未實作。

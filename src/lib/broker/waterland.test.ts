@@ -59,15 +59,15 @@ describe('futures broker settings', () => {
         setFuturesBrokerSettings({ ...DEFAULT_FUTURES_BROKER_SETTINGS });
     });
 
-    it('defaults to Sinotrade, localhost:5007, offset 27, formal not allowed', () => {
+    it('defaults to Waterland, localhost:5007, offset 27, formal not allowed', () => {
         expect(sanitizeFuturesBrokerSettings(null)).toEqual(DEFAULT_FUTURES_BROKER_SETTINGS);
-        expect(DEFAULT_FUTURES_BROKER_SETTINGS.broker).toBe('sinotrade');
+        expect(DEFAULT_FUTURES_BROKER_SETTINGS.broker).toBe('waterland');
         expect(DEFAULT_FUTURES_BROKER_SETTINGS.marketOffsetPoints).toBe(27);
         expect(DEFAULT_FUTURES_BROKER_SETTINGS.allowWaterlandFormal).toBe(false);
     });
 
     it('sanitizes invalid stored values back to defaults', () => {
-        expect(sanitizeFuturesBrokerSettings({ broker: 'x', marketOffsetPoints: -5 }).broker).toBe('sinotrade');
+        expect(sanitizeFuturesBrokerSettings({ broker: 'x', marketOffsetPoints: -5 }).broker).toBe('waterland');
         expect(sanitizeFuturesBrokerSettings({ marketOffsetPoints: 10.6 }).marketOffsetPoints).toBe(11);
         expect(sanitizeFuturesBrokerSettings({ ibforderBaseUrl: 'http://localhost:5007/' }).ibforderBaseUrl)
             .toBe('http://localhost:5007');

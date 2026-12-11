@@ -40,6 +40,8 @@ beforeEach(async () => {
     });
     vi.stubGlobal('fetch', vi.fn());
     vi.stubGlobal('BroadcastChannel', undefined);
+    // 產品預設國票下單；本測試驗證永豐 dispatch，先切回永豐
+    (await import('./broker/settings')).setFuturesBrokerSettings({ broker: 'sinotrade' });
     trade = await import('./trade');
     info = await import('./server-info-store');
     mode(true);

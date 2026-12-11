@@ -21,7 +21,7 @@ export interface FuturesBrokerSettings {
 export const FUTURES_BROKER_SETTINGS_KEY = 'sj-pro-futures-broker';
 
 export const DEFAULT_FUTURES_BROKER_SETTINGS: FuturesBrokerSettings = {
-    broker: 'sinotrade',
+    broker: 'waterland',
     ibforderBaseUrl: 'http://localhost:5007',
     marketOffsetPoints: 27,
     allowWaterlandFormal: false,
@@ -61,7 +61,7 @@ export function sanitizeFuturesBrokerSettings(raw: unknown): FuturesBrokerSettin
     const d = DEFAULT_FUTURES_BROKER_SETTINGS;
     if (!raw || typeof raw !== 'object') return { ...d };
     const r = raw as Record<string, unknown>;
-    const broker: FuturesBrokerId = r.broker === 'waterland' ? 'waterland' : 'sinotrade';
+    const broker: FuturesBrokerId = r.broker === 'sinotrade' ? 'sinotrade' : 'waterland';
     const baseUrl = typeof r.ibforderBaseUrl === 'string' && r.ibforderBaseUrl.trim()
         ? r.ibforderBaseUrl.trim().replace(/\/+$/, '')
         : d.ibforderBaseUrl;
