@@ -1,7 +1,8 @@
 # start-local.ps1 - start the three local services for shioaji-pro-app (Windows)
 #
-#   1. shioaji server (Sinotrade quotes, 127.0.0.1:21322, reads repo .env)
-#   2. ibforder (Waterland orders, 127.0.0.1:5007, ShioajiTest folder)
+#   1. ibforder (Waterland orders, 127.0.0.1:5007, ShioajiTest folder,
+#      found via relative paths from this repo - see candidates below)
+#   2. shioaji server (Sinotrade quotes, 127.0.0.1:21322, reads repo .env)
 #   3. Vite dev server (the app UI, 127.0.0.1:5173)
 #
 # Usage: double-click start-local.bat in the repo root, or
@@ -23,8 +24,21 @@ param(
 $ErrorActionPreference = "Continue"
 $RepoDir = Split-Path -Parent $PSScriptRoot
 if (-not $IbfDir) {
-    # default: sibling folder WSL_PythonCode\ShioajiTest
-    $IbfDir = Join-Path (Split-Path -Parent $RepoDir) "WSL_PythonCode\ShioajiTest"
+    # Find ShioajiTest via relative paths from this repo; first candidate
+    # that actually contains the ibforder package wins.
+    $candidates = @(
+        "..\WSL_PythonCode\WSL_PythonCode2026\ShioajiTest",
+        "..\WSL_PythonCode\ShioajiTest",
+        "..\ShioajiTest",
+        ".\ShioajiTest"
+    )
+    foreach ($rel in $candidates) {
+        $full = [System.IO.Path]::GetFullPath((Join-Path $RepoDir $rel))
+        if (Test-Path (Join-Path $full "ibforder")) { $IbfDir = $full; break }
+    }
+    if (-not $IbfDir) {
+        $IbfDir = [System.IO.Path]::GetFullPath((Join-Path $RepoDir $candidates[0]))
+    }
 }
 
 function Test-PortOpen([int]$Port) {
@@ -74,15 +88,7 @@ if (-not (Test-Path $IbfDir)) {
     Write-Host "    Pass -IbfDir with the real ShioajiTest path; Waterland ordering unavailable"
 }
 
-# 1. shioaji server (Sinotrade quotes)
-if (Test-PortOpen 21322) {
-    Write-Host "[skip] shioaji server already running (21322)"
-} else {
-    Write-Host "Starting shioaji server (Sinotrade quotes, simulation)..."
-    Start-ServiceWindow "shioaji server (21322)" $RepoDir "shioaji server start --no-open"
-}
-
-# 2. ibforder (Waterland orders)
+# 1. ibforder (relative path resolved above) (Waterland orders)
 if (Test-PortOpen 5007) {
     Write-Host "[skip] ibforder already running (5007)"
 } else {
@@ -90,6 +96,14 @@ if (Test-PortOpen 5007) {
         Write-Host "Starting ibforder (Waterland orders, FORMAL environment)..." -ForegroundColor Yellow
         Start-ServiceWindow "ibforder (5007)" $IbfDir "uv run python -m ibforder --serve"
     }
+}
+
+# 2. shioaji server (Sinotrade quotes)
+if (Test-PortOpen 21322) {
+    Write-Host "[skip] shioaji server already running (21322)"
+} else {
+    Write-Host "Starting shioaji server (Sinotrade quotes, simulation)..."
+    Start-ServiceWindow "shioaji server (21322)" $RepoDir "shioaji server start --no-open"
 }
 
 # 3. Vite dev server (app UI)
@@ -100,8 +114,8 @@ if (Test-PortOpen 5173) {
     Start-ServiceWindow "shioaji-pro-app dev (5173)" $RepoDir "pnpm dev"
 }
 
-Wait-Service "shioaji server" 21322 | Out-Null
 Wait-Service "ibforder" 5007 | Out-Null
+Wait-Service "shioaji server" 21322 | Out-Null
 $appReady = Wait-Service "App (Vite)" 5173
 
 if ($appReady -and -not $NoBrowser) {
