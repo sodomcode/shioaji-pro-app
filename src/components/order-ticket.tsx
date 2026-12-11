@@ -53,6 +53,7 @@ import { fetchInfo, isUsContract, placeFuturesOrder, placeStockOrder } from '../
 import { contractLinkKey } from '../lib/contract-key';
 import { UsTicketBody } from './us-ticket-body';
 import { notify } from '../lib/trade';
+import { isWaterlandFutures } from '../lib/broker/settings';
 import type { ContractInfo } from '../lib/types/contract';
 import type { Account } from '../lib/types/portfolio';
 import type {
@@ -339,7 +340,13 @@ function TwOrderTicket({
         const isContextCurrent = captureContext();
         // 伺服器模式代次：確認期間模擬 sidecar 重啟成正式（同一位址）也不送
         const sameServerMode = captureServerMode();
+        // 期貨下單券商 Phase 1：國票只支援微台單筆下單；括號單的成交追蹤
+        // 靠永豐回報，國票進場單無法登記保護，直接拒絕而非送出無保護的單
+        const waterland = isFutures && isWaterlandFutures();
         try {
+            if (waterland && bracketOn) {
+                throw new Error('國票期貨下單不支援括號單（Phase 1）；請關閉括號單，或切回永豐下單');
+            }
             const blocked = checkOrderAllowed(qty, isFutures ? undefined : orderLot,
                 () => ticketExit(captureSelectedAccount(isFutures ? 'F' : 'S'), qty, bracketOn));
             if (blocked) throw new Error(blocked);
@@ -417,13 +424,13 @@ function TwOrderTicket({
                     price: priceType === 'LMT' ? p : null,
                     quantity: qty,
                     unit: orderQtyUnit(isFutures, orderLot),
-                    note: `${orderType}${!isFutures && orderLot !== 'Common' ? `・${lotLabel(orderLot)}` : ''}${
+                    note: `${waterland ? '國票期貨下單（ibforder）・' : ''}${orderType}${!isFutures && orderLot !== 'Common' ? `・${lotLabel(orderLot)}` : ''}${
                         !isFutures && orderCond !== 'Cash'
                             ? `・${orderCond === 'MarginTrading' ? '融資' : '融券'}`
                             : ''
                     }${!isFutures && daytradeShort && action === 'Sell' ? '・現股當沖' : ''}${
                         bracketOwner === 'background' ? '・括號單由背景執行保護（成交後才盯停損停利，只平倉已成交口數）' : ''}`,
-                    accountLabel: accountConfirmLabel(orderAccount),
+                    accountLabel: waterland ? '國票期貨帳戶（ibforder）' : accountConfirmLabel(orderAccount),
                 }, { serverMode: sameServerMode });
                 if (!approved) throw new Error('已取消下單');
             }
@@ -447,6 +454,7 @@ function TwOrderTicket({
             const dispatch = { beforeDispatch: () => {
                 if (!isContextCurrent()) throw Object.assign(new Error(ORDER_CONTEXT_CHANGED_MESSAGE), { tradingGateRejected: true });
                 if (!sameServerMode()) throw Object.assign(new Error(SERVER_MODE_CHANGED_MESSAGE), { tradingGateRejected: true });
+                if (isFutures && isWaterlandFutures() !== waterland) throw Object.assign(new Error('確認期間期貨下單券商已切換，請重新確認'), { tradingGateRejected: true });
                 assertDayTradeStillAllowed();
                 if (!isSelectedAccountUnchanged(orderAccount)) throw Object.assign(new Error(ACCOUNT_CHANGED_MESSAGE), { tradingGateRejected: true });
                 risk.check();
@@ -670,6 +678,9 @@ function TwOrderTicket({
             assertDayTradeStillAllowed();
         };
         try {
+            if (isFutures && isWaterlandFutures()) {
+                throw new Error('國票期貨下單不支援分倉（Phase 1）；請用單筆下單，或切回永豐');
+            }
             if (!splitValid || allocation.length === 0) {
                 throw new Error('分倉設定無效');
             }

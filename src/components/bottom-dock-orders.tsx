@@ -43,6 +43,8 @@ import {
     usScopeVisible,
 } from './bottom-dock-shared';
 import { orderStatusLabel } from '../lib/order-status-label';
+import { isWaterlandTradeId, syncWaterlandPolling, useWaterlandTrades } from '../lib/broker/waterland';
+import { useFuturesBrokerSettings } from '../lib/broker/settings';
 import { usLinkKey } from '../lib/contract-key';
 import type { AccountedUsTrade } from '../lib/types/us';
 import { fmtDec, fmtUsAvgPrice } from '../lib/us/decimal';
@@ -327,6 +329,16 @@ export function OrdersPane({
     const { ref: measureRef, width } = useMeasuredWidth();
     const size = sizeClassOf(width);
     const priv = usePrivacyMode();
+    // 國票委託（獨立 store）合併顯示；選國票時啟動約 1 秒輪詢
+    const brokerSettings = useFuturesBrokerSettings();
+    const waterlandTrades = useWaterlandTrades();
+    useEffect(() => {
+        syncWaterlandPolling();
+    }, [brokerSettings.broker]);
+    const allTrades = useMemo(
+        () => (waterlandTrades.length ? [...trades, ...waterlandTrades] : trades),
+        [trades, waterlandTrades],
+    );
     const [statusFilter, setStatusFilter] = useDockPref<StatusFilter>(
         'order-status',
         STATUS_FILTERS,
@@ -347,14 +359,16 @@ export function OrdersPane({
 
     // scope（帳戶範圍）＋市場篩選
     const scoped = useMemo(() => {
-        return trades.filter((t) => {
+        return allTrades.filter((t) => {
             if (market !== 'all' && tradeMarket(t) !== market) return false;
+            // 國票委託不屬永豐帳戶範圍，選單一永豐帳戶時仍顯示（列上標國票）
+            if (isWaterlandTradeId(t.order.id)) return true;
             if (scopeKey) {
                 return refKey(tradeAccountRef(t, fallback)) === scopeKey;
             }
             return true;
         });
-    }, [trades, market, scopeKey, fallback]);
+    }, [allTrades, market, scopeKey, fallback]);
 
     // 美股列：全部／美股 chip，且帳戶範圍是全部或該 H 帳戶（usInScope）；
     // 篩證券／期貨或選了單一台股帳戶時不顯示
@@ -365,7 +379,7 @@ export function OrdersPane({
             .map((t): OrderRow => ({ kind: 'us', key: usOrderRowKey(t), ts: normTs(t.status.order_ts), t }))
             .sort((a, b) => (b.ts ?? 0) - (a.ts ?? 0));
     }, [us, market, scopeKey]);
-    const totalCount = trades.length + (us?.trades.length ?? 0);
+    const totalCount = allTrades.length + (us?.trades.length ?? 0);
     const scopedCount = scoped.length + usRows.length;
 
     const allRows = useMemo<OrderRow[]>(() => {
@@ -564,9 +578,11 @@ export function OrdersPane({
 
     const actionsCell = (t: Trade, withEditors: boolean) => {
         if (remainingWorkingOrderQuantity(t) <= 0) return null;
+        // 國票 Phase 1 不支援改價／改量：不顯示編輯器（後端也會擋）
+        const editors = withEditors && !isWaterlandTradeId(t.order.id);
         return (
             <>
-                {withEditors && (
+                {editors && (
                     <>
                         <span onClick={(e) => e.stopPropagation()}>
                             {/* 零股只能減量／刪單，不提供改價（#204） */}
@@ -616,7 +632,7 @@ export function OrdersPane({
                             >
                                 {selectionCell(t)}
                             </td>
-                            <td className={styles.td}>{t.contract.code}</td>
+                            <td className={styles.td}>{t.contract.code}{isWaterlandTradeId(t.order.id) ? '（國票）' : ''}</td>
                             <td
                                 className={`${styles.td} ${panel.dirText[t.order.action === 'Buy' ? 'up' : 'down']}`}
                             >
@@ -758,7 +774,7 @@ export function OrdersPane({
                                 {selectionCell(t)}
                             </span>
                             <span className={styles.cardCode}>
-                                {t.contract.code}
+                                {t.contract.code}{isWaterlandTradeId(t.order.id) ? '（國票）' : ''}
                             </span>
                             <span
                                 className={

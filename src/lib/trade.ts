@@ -23,6 +23,8 @@ import {
     placeStockOrder,
 } from './shioaji';
 import { getStreamStatus } from './stream';
+import { isWaterlandFutures } from './broker/settings';
+import { getWaterlandTrades, pollWaterlandOrders } from './broker/waterland';
 import { getTradingMirrorFresh } from './trading-mirror-lease';
 import { captureServerMode, SERVER_MODE_CHANGED_MESSAGE, type ServerModeGuard } from './server-info-store';
 import type { ContractBase, ContractInfo } from './types/contract';
@@ -209,6 +211,9 @@ export async function placeQuickOrder(
     },
 ): Promise<Trade> {
     const startedBase = getApiBase();
+    // 期貨下單券商 Phase 1：選國票時送單帳戶是國票（ibforder），不要求
+    // 永豐期貨帳戶、也不受永豐伺服器模式代次閘門；行情仍須 LIVE（報價永豐）。
+    const waterland = isFuturesContract(contract) && isWaterlandFutures();
     // 伺服器模式代次：確認期間模擬重啟成正式（同一位址）也不送
     const sameServerMode = opts?.serverMode ?? captureServerMode();
     const capturedAccount = opts?.account ?? (isFuturesContract(contract) ? getAccountState().selectedFutures : getAccountState().selectedStock) ?? undefined;
@@ -217,9 +222,9 @@ export async function placeQuickOrder(
         throw mutationNotStartedError('指數商品僅提供行情，不可下單');
     }
     const expectedAccountType = isFuturesContract(contract) ? 'F' : 'S';
-    if (!capturedAccount || !canTrade(capturedAccount) || capturedAccount.account_type !== expectedAccountType
+    if (!waterland && (!capturedAccount || !canTrade(capturedAccount) || capturedAccount.account_type !== expectedAccountType
         || !getAccountState().accounts.some(a => canTrade(a) && a.account_type === expectedAccountType
-            && a.broker_id === capturedAccount.broker_id && a.account_id === capturedAccount.account_id)) {
+            && a.broker_id === capturedAccount.broker_id && a.account_id === capturedAccount.account_id))) {
         throw mutationNotStartedError('缺少有效且符合商品市場的下單帳戶，請重新選擇帳戶');
     }
     const odd = !isFuturesContract(contract) && isOddLot(opts?.orderLot);
@@ -272,6 +277,9 @@ export async function placeQuickOrder(
     let lastExit: ManualExitCheck | null = null;
     const exitFn = () => exitMod ? () => (lastExit = exitMod!.manualExitCheck(exitShape)) : undefined;
     const exitCheck = async (): Promise<(() => ManualExitCheck) | undefined> => {
+        // 國票持倉不在本 App（Phase 1 不查持倉）：不拿永豐持倉判斷平倉，
+        // 日虧上限到達時一律以新倉看待（保守封鎖）
+        if (waterland) return undefined;
         if (opts?.bypassRisk || opts?.riskRole === 'entry' || !dailyLossLimitReached()) return undefined;
         exitMod ??= await import('./conditional/exit-intent');
         return exitFn();
@@ -287,7 +295,7 @@ export async function placeQuickOrder(
             price,
             quantity,
             opts?.orderLot,
-            [quickOrderNote({
+            [waterland ? '國票期貨下單（ibforder）' : undefined, quickOrderNote({
                 market: price === null,
                 futures: isFuturesContract(contract),
                 priceType: futuresPriceType,
@@ -296,16 +304,17 @@ export async function placeQuickOrder(
                 credit: credit ? CREDIT_NOTE[credit] : undefined,
                 oddLotLabel: odd ? lotLabel(opts?.orderLot) : undefined,
             }), opts?.confirmNote].filter(Boolean).join('・') || undefined,
-            capturedAccount,
+            // 國票單不顯示永豐帳戶為送單帳戶
+            waterland ? undefined : capturedAccount,
             opts?.confirmLivePriceCode,
             credit,
             // 開始時模式未知（冷啟動）：在按下確認的當下，以確認視窗顯示的模式為準
-            sameServerMode,
+            waterland ? undefined : sameServerMode,
         );
     }
     assertTradingLive();
     if (getApiBase() !== startedBase) throw mutationNotStartedError('確認期間伺服器已切換，請重新確認');
-    if (!sameServerMode()) throw mutationNotStartedError(SERVER_MODE_CHANGED_MESSAGE);
+    if (!waterland && !sameServerMode()) throw mutationNotStartedError(SERVER_MODE_CHANGED_MESSAGE);
     if (opts?.afterConfirm) {
         try {
             await opts.afterConfirm();
@@ -314,16 +323,20 @@ export async function placeQuickOrder(
         }
         assertTradingLive();
         if (getApiBase() !== startedBase) throw mutationNotStartedError('確認期間伺服器已切換，請重新確認');
-        if (!sameServerMode()) throw mutationNotStartedError(SERVER_MODE_CHANGED_MESSAGE);
+        if (!waterland && !sameServerMode()) throw mutationNotStartedError(SERVER_MODE_CHANGED_MESSAGE);
     }
     if (opts?.isAccountCurrent && !opts.isAccountCurrent()) throw mutationNotStartedError('確認期間帳戶已變更，請重新確認');
-    if (capturedAccount && !getAccountState().accounts.some(a => canTrade(a) && a.account_type === capturedAccount.account_type && a.broker_id === capturedAccount.broker_id && a.account_id === capturedAccount.account_id)) throw mutationNotStartedError('帳戶已不可用，請重新確認');
+    if (!waterland && capturedAccount && !getAccountState().accounts.some(a => canTrade(a) && a.account_type === capturedAccount.account_type && a.broker_id === capturedAccount.broker_id && a.account_id === capturedAccount.account_id)) throw mutationNotStartedError('帳戶已不可用，請重新確認');
     if (!opts?.bypassRisk) { const blocked = checkOrderAllowed(quantity, odd ? opts?.orderLot : undefined, await exitCheck()); if (blocked) throw mutationNotStartedError(blocked); }
     // #478 the close admitted at dispatch holds its quantity until the
     // position view shows it (see holdManualExit)
     let settleHold: ((orderId: string | null | undefined) => void) | null = null;
     const beforeDispatch = () => {
-        if (!sameServerMode()) throw mutationNotStartedError(SERVER_MODE_CHANGED_MESSAGE);
+        if (!waterland && !sameServerMode()) throw mutationNotStartedError(SERVER_MODE_CHANGED_MESSAGE);
+        // 確認期間切換期貨下單券商：送出的券商必須與開始時一致，變了就不送
+        if (isFuturesContract(contract) && isWaterlandFutures() !== waterland) {
+            throw mutationNotStartedError('確認期間期貨下單券商已切換，請重新確認');
+        }
         try {
             opts?.beforeSend?.();
         } catch (e) {
@@ -557,7 +570,14 @@ export async function cancelAllOrders(): Promise<number> {
     const tradable = getAccountState().accounts.filter(
         (a) => canTrade(a) && (a.account_type === 'S' || a.account_type === 'F'),
     );
-    if (!tradable.length) throw new Error('尚未取得可查詢帳戶；未執行全部刪單');
+    // 國票在途委託也屬全部刪單範圍（先輪詢一次拿最新狀態）
+    if (isWaterlandFutures() || getWaterlandTrades().length > 0) {
+        await pollWaterlandOrders();
+    }
+    const waterlandWorking = getWaterlandTrades().filter(
+        (t) => remainingWorkingOrderQuantity(t) > 0,
+    );
+    if (!tradable.length && waterlandWorking.length === 0) throw new Error('尚未取得可查詢帳戶；未執行全部刪單');
     // Rare, safety-critical: always the authoritative update_status read
     // (refresh:true), never the sidecar cache (ADR 0003).
     const fetches = tradable.map(a => query.read(a.account_type as 'S' | 'F', a,
@@ -580,7 +600,10 @@ export async function cancelAllOrders(): Promise<number> {
     const working = all.filter((t) =>
         remainingWorkingOrderQuantity(t) > 0,
     );
-    const results = await cancelOrders(working.map((t) => t.order.id));
+    const results = await cancelOrders([
+        ...working.map((t) => t.order.id),
+        ...waterlandWorking.map((t) => t.order.id),
+    ]);
     const summary = cancellationSummary(results);
     const ok = results.filter(r => r.status === 'fulfilled' && r.value.status.status === 'Cancelled').length;
     notify({

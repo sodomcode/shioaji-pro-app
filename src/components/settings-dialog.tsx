@@ -85,6 +85,7 @@ import {
 import { CUSTOM_BASES } from '../lib/custom-theme';
 import { CustomThemeEditor } from './custom-theme-editor';
 import { BackgroundExecutionSetting } from './background-execution-setting';
+import { FuturesBrokerSettings } from './futures-broker-settings';
 import { ExternalLink } from './external-link';
 import { Orb } from './orb';
 import * as hud from './hud-header.css';
@@ -487,6 +488,7 @@ export function AccountsSection() {
                 )}
                 {refreshing ? '重新整理中…' : '重新整理帳號'}
             </button>
+            <FuturesBrokerSettings />
         </>
     );
 }

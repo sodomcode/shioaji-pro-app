@@ -34,6 +34,7 @@ import {
 } from '../lib/shioaji';
 import { getAliasFor } from '../lib/stream';
 import { isFuturesContract, notify } from '../lib/trade';
+import { isWaterlandFutures } from '../lib/broker/settings';
 import type { ContractInfo } from '../lib/types/contract';
 import {
     ACTIVE_ORDER_STATUSES,
@@ -268,6 +269,11 @@ export function GridTicket({
 
     const layGrid = async () => {
         if (!armed || busy || last === null) return;
+        // 網格單靠 custom_field 追蹤與改價跟隨，國票 Phase 1 不支援
+        if (isFuturesContract(contract) && isWaterlandFutures()) {
+            notify({ kind: 'err', title: '鋪單未送出', body: '國票期貨下單不支援網格鋪單（Phase 1）；請切回永豐，或用單筆下單' });
+            return;
+        }
         const isContextCurrent = captureContext();
         // 整批一次確認：每一筆送出前都比對確認時的伺服器與模式，變了就停止後續
         const serverMode = captureServerMode();
@@ -419,6 +425,10 @@ export function GridTicket({
             setFollow(false);
             notify({ kind: 'err', title: '鋪單跟隨已停止', body });
         };
+        if (isFuturesContract(followContract) && isWaterlandFutures()) {
+            stop('國票期貨下單不支援網格鋪單跟隨（Phase 1）');
+            return;
+        }
         if (!followAccount) {
             stop('缺少有效的下單帳戶');
             return;

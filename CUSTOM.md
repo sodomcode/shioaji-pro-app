@@ -1,0 +1,26 @@
+# CUSTOM.md — 本 fork 的客製化紀錄
+
+上游：Sinotrade/shioaji-pro-app。同步上游時先看這份，衝突多半在下列檔案。
+
+## Phase 1：期貨下單券商抽象化（國票微台）
+
+- 新增 `src/lib/broker/settings.ts`：期貨下單券商設定（預設永豐）、能力宣告。
+- 新增 `src/lib/broker/waterland.ts`：國票 Adapter，接本機 ibforder
+  （預設 http://localhost:5007），只支援微台 TMF；市價改 IOC 限價 ± N 點
+  （預設 27，設定可改）；不支援改價／改量／持倉／保證金查詢；
+  委託以 `waterland:` id 前綴標記，獨立 store + 約 1 秒輪詢回報。
+- 新增 `src/components/futures-broker-settings.tsx`：設定 UI（帳號分頁）。
+- 修改 `src/lib/shioaji.ts`：`placeFuturesOrder` 選國票時分流；
+  `cancelOrder` 依 `waterland:` 前綴分流；改價／改量對國票拒絕；
+  組合單選國票時拒絕。
+- 修改 `src/lib/trade.ts`：`placeQuickOrder` 國票期貨不要求永豐期貨帳戶、
+  確認視窗標明國票、確認期間切換券商拒送；全部刪單涵蓋國票委託。
+- 修改 `src/components/order-ticket.tsx`：國票拒絕括號單與分倉，確認標示國票。
+- 修改 `src/components/grid-ticket.tsx`：國票拒絕網格鋪單與跟隨。
+- 修改 `src/components/bottom-dock-orders.tsx`：合併顯示國票委託（標「國票」），
+  隱藏改價／改量編輯器。
+- 修改 `src/components/settings-dialog.tsx`：帳號分頁掛入券商設定。
+
+報價維持永豐、證券下單不動、預設券商永豐且行為與上游一致。
+Phase 2/3 計畫（個股期、持倉查詢、改價減量、SSE 回報、CORS 修正）
+見使用者計畫草案，未實作。

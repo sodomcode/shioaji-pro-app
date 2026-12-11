@@ -73,6 +73,13 @@ import type {
 } from './types/portfolio';
 import type { HistoryTicks } from './types/tick';
 import { contractMarket } from './contract-market';
+import { isWaterlandFutures } from './broker/settings';
+import {
+    cancelWaterlandOrder,
+    isWaterlandTradeId,
+    placeWaterlandFuturesOrder,
+    waterlandModifyRefusal,
+} from './broker/waterland';
 import { todayStr } from './utils/date';
 import { profitLossCacheKey, withProfitLossCache } from './profit-loss-cache-lock';
 import { usLinkKey } from './contract-key';
@@ -1057,6 +1064,13 @@ export function placeFuturesOrder(
     // 倉別／效期／價別不在下單面板提供的範圍就不送（與下單面板、閃電同一套規則）
     const problem = futuresOrderProblem(order);
     if (problem) return Promise.reject(Object.assign(new Error(problem), { mutationNotStarted: true as const }));
+    // 期貨下單券商抽象化 Phase 1：選國票時改走 ibforder（只支援微台）；
+    // 預設永豐，行為與抽象化之前完全一致。證券與報價不經此分流。
+    if (isWaterlandFutures()) {
+        return placeWaterlandFuturesOrder(contract, order, {
+            ...(opts?.beforeDispatch ? { beforeDispatch: opts.beforeDispatch } : {}),
+        });
+    }
     const selected = account ?? accountFor('F');
     return sendOrderMutation<Trade>('/api/v1/order/place_order', {
         contract: orderableKey(contract),
@@ -1172,6 +1186,11 @@ export function cancelOrder(
     },
 ) {
     const { batch, beforeSend, ...requestOpts } = opts ?? {};
+    // 國票委託（id 帶 waterland: 前綴）依券商標記分流，絕不送到永豐刪單
+    if (isWaterlandTradeId(tradeId)) {
+        return cancelWaterlandOrder(tradeId, { ...(beforeSend ? { beforeSend } : {}) })
+            .finally(() => batch?.arrive());
+    }
     // A batch member that fails before verification still arrives, so the
     // batch's shared confirmation read is not held back.
     return observeCancel(tradeId, requestOpts, batch, beforeSend).finally(() => batch?.arrive());
@@ -1290,6 +1309,8 @@ function observeCancel(
 }
 
 export function updateOrderPrice(tradeId: string, price: number) {
+    // 國票 Phase 1 不支援改價（能力宣告停用，後端同樣擋下）
+    if (isWaterlandTradeId(tradeId)) return Promise.reject(waterlandModifyRefusal());
     return tracedMutation('update_price', tradeId, async trace => {
         const target = await prepareOrderMutation(tradeId, trace);
         traceEndpoint(trace, '/api/v1/order/update_price');
@@ -1304,6 +1325,7 @@ export function updateOrderPrice(tradeId: string, price: number) {
 }
 
 export function updateOrderQty(tradeId: string, quantity: number) {
+    if (isWaterlandTradeId(tradeId)) return Promise.reject(waterlandModifyRefusal());
     return tracedMutation('update_qty', tradeId, async trace => {
         const target = await prepareOrderMutation(tradeId, trace);
         traceEndpoint(trace, '/api/v1/order/update_qty');
@@ -1788,6 +1810,13 @@ export function placeComboOrder(
     // explicit account captured by the caller; omitted = current selection
     account?: Account,
 ) {
+    // 國票 Phase 1 不支援組合單；選國票時明確拒絕，不默默改送永豐
+    if (isWaterlandFutures()) {
+        return Promise.reject(Object.assign(
+            new Error('國票期貨下單不支援組合單（Phase 1）；請切回永豐再送組合單'),
+            { mutationNotStarted: true as const },
+        ));
+    }
     const acc = account ?? accountFor('F');
     return sendOrderMutation<ComboTrade>('/api/v1/order/place_comboorder', {
         combo_contract: {
