@@ -27,3 +27,4 @@ Phase 2/3 計畫（個股期、持倉查詢、改價減量、SSE 回報、CORS �
 
 - K 線週期新增 3m（2026-12-12 使用者指定）：`CHART_INTERVALS`、台股/美股 TIMEFRAMES（載入 5/6 天）、workspace spec schema enum 同步。
 - 本機一鍵啟動腳本 `start-local.bat` + `scripts/start-local.ps1`（2026-12-12）：shioaji server 21322、ibforder 5007、Vite 5173，已在跑的跳過。
+- 樞紐點 ZigZag 指標（2026-12-12）：移植使用者 kline.html pivot-core.js 規則至 `src/lib/pivot.ts`，註冊為內建 overlay 指標 `pivot`（k 預設 2、潛在樞紐可開關；不含比例水平線）。

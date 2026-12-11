@@ -27,6 +27,7 @@ import {
     wma,
     type IndicatorPoint,
 } from './indicators';
+import { pivotOutputs } from './pivot';
 import type { Candle } from './types/market';
 
 export type OutputKind = 'line' | 'dashed' | 'histogram' | 'points' | 'band';
@@ -174,6 +175,26 @@ export const INDICATOR_DEFS: IndicatorDef[] = [
             const r = supertrend(b, p.period!, p.mult!);
             return { up: r.up, down: r.down };
         },
+    },
+    {
+        type: 'pivot',
+        label: '樞紐點 ZigZag',
+        short: 'PIVOT',
+        desc: '自訂樞紐規則（窗口不共用、高低交替、後線突破刪除）+ ZigZag 連線',
+        aliases: ['pivot', 'zigzag', 'zz', '樞紐', '轉折點'],
+        category: 'overlay',
+        params: [
+            { key: 'k', label: '樞紐窗口 k', def: 2, min: 1, max: 10 },
+            { key: 'potential', label: '潛在樞紐 1開0關', def: 1, min: 0, max: 1 },
+        ],
+        outputs: [
+            { key: 'zigzag', label: 'ZigZag', kind: 'dashed', color: '#d8d23a', width: 2 },
+            { key: 'highs', label: '樞紐高點', kind: 'points', color: '#FF9800' },
+            { key: 'lows', label: '樞紐低點', kind: 'points', color: '#00E5FF' },
+            { key: 'potential', label: '潛在樞紐', kind: 'points', color: '#9C27B0' },
+            { key: 'potentialLine', label: '潛在延伸線', kind: 'dashed', color: '#9C27B0' },
+        ],
+        compute: (b, p) => pivotOutputs(b, p.k!, (p.potential ?? 1) >= 1),
     },
     {
         type: 'donchian',
