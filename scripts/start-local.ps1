@@ -1,7 +1,7 @@
 # start-local.ps1 - start the three local services for shioaji-pro-app (Windows)
 #
-#   1. ibforder (Waterland orders, 127.0.0.1:5007, ShioajiTest folder,
-#      found via relative paths from this repo - see candidates below)
+#   1. ibforder (Waterland orders, 127.0.0.1:5007, run from the fixed
+#      relative path ..\WSL_PythonCode\ShioajiTest)
 #   2. shioaji server (Sinotrade quotes, 127.0.0.1:21322, reads repo .env)
 #   3. Vite dev server (the app UI, 127.0.0.1:5173)
 #
@@ -24,21 +24,8 @@ param(
 $ErrorActionPreference = "Continue"
 $RepoDir = Split-Path -Parent $PSScriptRoot
 if (-not $IbfDir) {
-    # Find ShioajiTest via relative paths from this repo; first candidate
-    # that actually contains the ibforder package wins.
-    $candidates = @(
-        "..\WSL_PythonCode\WSL_PythonCode2026\ShioajiTest",
-        "..\WSL_PythonCode\ShioajiTest",
-        "..\ShioajiTest",
-        ".\ShioajiTest"
-    )
-    foreach ($rel in $candidates) {
-        $full = [System.IO.Path]::GetFullPath((Join-Path $RepoDir $rel))
-        if (Test-Path (Join-Path $full "ibforder")) { $IbfDir = $full; break }
-    }
-    if (-not $IbfDir) {
-        $IbfDir = [System.IO.Path]::GetFullPath((Join-Path $RepoDir $candidates[0]))
-    }
+    # fixed relative path from this repo
+    $IbfDir = [System.IO.Path]::GetFullPath((Join-Path $RepoDir "..\WSL_PythonCode\ShioajiTest"))
 }
 
 function Test-PortOpen([int]$Port) {
@@ -88,7 +75,7 @@ if (-not (Test-Path $IbfDir)) {
     Write-Host "    Pass -IbfDir with the real ShioajiTest path; Waterland ordering unavailable"
 }
 
-# 1. ibforder (relative path resolved above) (Waterland orders)
+# 1. ibforder (Waterland orders, fixed relative path)
 if (Test-PortOpen 5007) {
     Write-Host "[skip] ibforder already running (5007)"
 } else {
