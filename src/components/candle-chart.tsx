@@ -205,6 +205,7 @@ const fillCtrl = `${iconButton({ size: 'sm' })} ${fillStyles.legendCtrl}`;
 // to load on slow machines without looking dead
 const TIMEFRAMES: readonly { label: ChartInterval; minutes: number; days: number }[] = [
     { label: '1m', minutes: 1, days: 3 },
+    { label: '3m', minutes: 3, days: 5 },
     { label: '5m', minutes: 5, days: 10 },
     { label: '15m', minutes: 15, days: 20 },
     { label: '60m', minutes: 60, days: 60 },
@@ -214,6 +215,7 @@ const TIMEFRAMES: readonly { label: ChartInterval; minutes: number; days: number
 // 1 分 K，日 K 由 1 分 K 聚合、kbars 一次 30 天要分段，抓約半年
 const US_TIMEFRAMES: typeof TIMEFRAMES = [
     { label: '1m', minutes: 1, days: 4 },
+    { label: '3m', minutes: 3, days: 6 },
     { label: '5m', minutes: 5, days: 10 },
     { label: '15m', minutes: 15, days: 20 },
     { label: '60m', minutes: 60, days: 60 },

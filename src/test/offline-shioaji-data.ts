@@ -21,6 +21,7 @@ try {
         const store = new Map<string, string>();
         Object.defineProperty(globalThis, 'localStorage', {
             configurable: true,
+            writable: true,
             value: {
                 getItem: (k: string) => store.get(k) ?? null,
                 setItem: (k: string, v: string) => { store.set(k, String(v)); },

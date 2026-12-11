@@ -24,3 +24,5 @@
 報價維持永豐、證券下單不動；期貨預設券商國票（測試環境在 setup 預寫永豐，上游測試以永豐下單為前提）。
 Phase 2/3 計畫（個股期、持倉查詢、改價減量、SSE 回報、CORS 修正）
 見使用者計畫草案，未實作。
+
+- K 線週期新增 3m（2026-12-12 使用者指定）：`CHART_INTERVALS`、台股/美股 TIMEFRAMES（載入 5/6 天）、workspace spec schema enum 同步。
